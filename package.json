@@ -1,0 +1,32 @@
+{
+  "name": "squircles-catalog",
+  "version": "1.0.0",
+  "description": "Searchable vector marks and continuous-corner icons",
+  "type": "module",
+  "private": true,
+  "engines": {
+    "node": ">=22.18"
+  },
+  "scripts": {
+    "test": "node --test --test-concurrency=1 test/*.test.js",
+    "check": "node src/cli.js check",
+    "pack": "node src/cli.js pack",
+    "mcp": "node src/mcp.js"
+  },
+  "dependencies": {
+    "@modelcontextprotocol/sdk": "1.32.3",
+    "@resvg/resvg-js": "2.6.2",
+    "ajv": "8.20.0",
+    "fflate": "0.8.4",
+    "ipaddr.js": "2.5.0",
+    "parse5": "8.1.1",
+    "pngjs": "7.0.0",
+    "saxes": "6.0.0",
+    "svg-pathdata": "9.0.0",
+    "tldts": "7.6.10",
+    "zod": "4.6.7"
+  },
+  "devDependencies": {
+    "prettier": "3.10.3"
+  }
+}

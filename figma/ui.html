@@ -1,0 +1,181 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <style>
+      * {
+        box-sizing: border-box;
+      }
+      body {
+        font:
+          12px/1.45 Inter,
+          system-ui,
+          sans-serif;
+        background: var(--figma-color-bg, #fff);
+        color: var(--figma-color-text, #202124);
+        padding: 14px;
+        margin: 0;
+      }
+      h1 {
+        font-size: 14px;
+        margin: 0 0 5px;
+      }
+      p {
+        margin: 0 0 12px;
+      }
+      div {
+        display: flex;
+        gap: 6px;
+        margin-bottom: 7px;
+      }
+      button {
+        font: inherit;
+        font-weight: 550;
+        background: var(--figma-color-bg-secondary, #eee);
+        color: inherit;
+        padding: 8px 4px;
+        min-height: 34px;
+        border: 1px solid var(--figma-color-border, #ccc);
+        border-radius: 6px;
+        flex: 1;
+        transition: opacity 0.12s;
+      }
+      #add {
+        background: var(--figma-color-bg-brand, #1462c8);
+        color: var(--figma-color-text-onbrand, white);
+        border-color: transparent;
+        width: 100%;
+      }
+      button:focus-visible {
+        outline: 2px solid var(--figma-color-border-selected, #3485ee);
+        outline-offset: 2px;
+      }
+      button[aria-disabled='true'] {
+        opacity: 0.6;
+      }
+      output {
+        display: block;
+        min-height: 36px;
+        margin-top: 9px;
+        overflow-wrap: anywhere;
+      }
+      @media (prefers-reduced-motion: reduce) {
+        button {
+          transition: none;
+        }
+      }
+    </style>
+  </head>
+  <body>
+    <h1>Squircles</h1>
+    <p>Export selected vectors or add a verified bundle to the right of existing artwork.</p>
+    <div>
+      <button id="export">Export selection</button><button id="inventory">Section inventory</button>
+    </div>
+    <button id="add">Add bundle…</button><input hidden type="file" accept=".json" id="file" />
+    <output aria-live="polite" id="status">Ready. Existing objects stay in place.</output>
+    <script>
+      const el = (id) => document.getElementById(id)
+      let busy = false
+      function status(text, running = false) {
+        busy = running
+        el('status').textContent = text
+        for (const btn of document.querySelectorAll('button'))
+          btn.setAttribute('aria-disabled', String(busy))
+      }
+      function send(type, bundle) {
+        parent.postMessage({ pluginMessage: { type, bundle } }, '*')
+      }
+      for (const type of ['export', 'inventory'])
+        el(type).onclick = () => {
+          if (busy) return
+          status('Reading selection…', true)
+          send(type)
+        }
+      el('add').onclick = () => {
+        if (!busy) el('file').click()
+      }
+      el('file').onchange = async (e) => {
+        const file = e.target.files[0]
+        if (!file || busy) return
+        e.target.value = ''
+        status('Checking vectors…', true)
+        try {
+          if (file.size > 5000000) throw Error()
+          const data = JSON.parse(await file.text())
+          const id = /^[a-z0-9][a-z0-9-]{0,95}$/
+          if (
+            data.schemaVersion !== 1 ||
+            typeof data.brandId !== 'string' ||
+            !id.test(data.brandId) ||
+            !Array.isArray(data.items) ||
+            !data.items.length ||
+            data.items.length > 10
+          )
+            throw Error()
+          for (const item of data.items) {
+            const xml = new DOMParser().parseFromString(item.svg, 'image/svg+xml')
+            if (xml.documentElement.localName !== 'svg' || xml.querySelector('parsererror'))
+              throw Error()
+            for (const node of xml.querySelectorAll('*')) {
+              if (
+                node.namespaceURI !== 'http://www.w3.org/2000/svg' ||
+                !/^(svg|g|defs|path|rect|circle|ellipse|line|polygon|polyline|clipPath|mask|use|linearGradient|radialGradient|stop|filter|feFlood|feBlend|feGaussianBlur|feColorMatrix|feComposite|feOffset)$/.test(
+                  node.localName,
+                )
+              )
+                throw Error()
+              for (const a of node.attributes) {
+                if (
+                  /^on/i.test(a.name) ||
+                  (a.localName === 'href' && !/^#v\d+$/.test(a.value)) ||
+                  /url\s*\((?!#v\d+\))/i.test(a.value)
+                )
+                  throw Error()
+              }
+            }
+            const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(item.svg))
+            const expected = Array.from(new Uint8Array(digest), (n) =>
+              n.toString(16).padStart(2, '0'),
+            ).join('')
+            if (
+              typeof item.id !== 'string' ||
+              !id.test(item.id) ||
+              expected !== item.sha256 ||
+              !item.svg.startsWith('<svg ') ||
+              /<!|<\?|<\s*(?:image|script|foreignObject|style|animate|set)\b|\bon\w+=|data:|(?:href="|url\()(?!#)/i.test(
+                item.svg,
+              )
+            )
+              throw Error()
+          }
+          send('import', data)
+        } catch {
+          status('Invalid bundle. Regenerate it from an accepted brand.')
+        } finally {
+          el('add').focus()
+        }
+      }
+      window.onmessage = (e) => {
+        const m = e.data?.pluginMessage
+        if (e.source !== parent || !m) return
+        if (m.error) return status(m.error)
+        if (m.file) {
+          const a = document.createElement('a')
+          a.download = m.file
+          a.href = URL.createObjectURL(new Blob([JSON.stringify(m.data)], { type: 'application/json' }))
+          a.click()
+          setTimeout(() => URL.revokeObjectURL(a.href), 1000)
+          status('Prepared ' + m.file + '. Keep this file private.')
+        } else if (m.result) {
+          const r = m.result
+          status(
+            r.conflicts.length
+              ? 'Conflict. No objects added. Check the existing variants.'
+              : 'Added ' + r.created.length + '. Already on page ' + r.skipped.length + '.',
+          )
+        }
+      }
+    </script>
+  </body>
+</html>

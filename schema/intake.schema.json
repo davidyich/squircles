@@ -1,0 +1,81 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "title": "Squircles intake response v1",
+  "type": "object",
+  "properties": {
+    "schemaVersion": {
+      "const": 1
+    },
+    "status": {
+      "enum": [
+        "added",
+        "unchanged",
+        "pending",
+        "missing",
+        "conflict",
+        "retry",
+        "rejected"
+      ]
+    },
+    "domain": {
+      "type": "string"
+    },
+    "brandId": {
+      "type": "string",
+      "pattern": "^[a-z0-9][a-z0-9-]{0,95}$"
+    },
+    "candidates": {
+      "type": "array",
+      "minItems": 0,
+      "items": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "pattern": "^[0-9a-f]{64}$"
+          },
+          "kind": {
+            "enum": [
+              "mark",
+              "wordmark",
+              "squircle"
+            ]
+          },
+          "color": {
+            "enum": [
+              "mono",
+              "color"
+            ]
+          },
+          "locale": {
+            "type": "string",
+            "pattern": "^[a-z]{2,3}(-[A-Z]{2})?$"
+          },
+          "svg": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "kind",
+          "color",
+          "locale",
+          "svg"
+        ],
+        "additionalProperties": false
+      },
+      "uniqueItems": true
+    },
+    "reason": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 180
+    }
+  },
+  "required": [
+    "schemaVersion",
+    "status",
+    "domain"
+  ],
+  "additionalProperties": false
+}
